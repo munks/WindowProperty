@@ -22,7 +22,7 @@ std::string activityName;
 long long programStarted = 0;
 long long fixedSeconds = -1;
 
-enum ExtraField { State, LargeImage, LargeText, SmallImage, SmallText, Button1Text, Button1Url, Button2Text, Button2Url, ExtraCount };
+enum ExtraField { State, LargeImage, LargeText, SmallImage, SmallText, Button1Text, Button1Url, Button2Text, Button2Url, PartyId, PartyCurrent, PartyMax, ExtraCount };
 struct FieldDefinition { int control; const wchar_t* registry; int maxChars; size_t maxBytes; };
 constexpr FieldDefinition ExtraFields[ExtraCount] = {
     {ID_DISCORD_STATE, L"DiscordState", 128, 128},
@@ -33,9 +33,36 @@ constexpr FieldDefinition ExtraFields[ExtraCount] = {
     {ID_DISCORD_BUTTON1_TEXT, L"DiscordButton1Text", 32, 128},
     {ID_DISCORD_BUTTON1_URL, L"DiscordButton1Url", 512, 512},
     {ID_DISCORD_BUTTON2_TEXT, L"DiscordButton2Text", 32, 128},
-    {ID_DISCORD_BUTTON2_URL, L"DiscordButton2Url", 512, 512}
+    {ID_DISCORD_BUTTON2_URL, L"DiscordButton2Url", 512, 512},
+    {ID_DISCORD_PARTY_ID, L"DiscordPartyId", 128, 128},
+    {ID_DISCORD_PARTY_CURRENT, L"DiscordPartyCurrent", 6, 6},
+    {ID_DISCORD_PARTY_MAX, L"DiscordPartyMax", 6, 6}
 };
 std::array<std::string, ExtraCount> extraValues;
+constexpr DWORD ActivityTypes[] = {0, 2, 3, 5};
+DWORD activityType = 0;
+
+bool ParsePartySizes(const std::string& current, const std::string& maximum, int& currentSize, int& maxSize) {
+    currentSize = maxSize = -1;
+    if (current.empty() && maximum.empty()) return true;
+    if (current.empty() || maximum.empty() || current.size() > 6 || maximum.size() > 6) return false;
+    auto parse = [](const std::string& text, int& result) {
+        result = 0;
+        for (char c : text) {
+            if (c < '0' || c > '9') return false;
+            result = result * 10 + (c - '0');
+        }
+        return true;
+    };
+    return parse(current, currentSize) && parse(maximum, maxSize) && maxSize > 0;
+}
+
+DWORD ReadActivityType() {
+    DWORD type = 0, size = sizeof(type);
+    if (RegGetValueW(m_regset, nullptr, L"DiscordActivityType", RRF_RT_REG_DWORD, nullptr, &type, &size) != ERROR_SUCCESS) return 0;
+    for (DWORD supported : ActivityTypes) if (type == supported) return type;
+    return 0;
+}
 
 std::string JsonEscape(const std::string& text) {
     static constexpr char hex[] = "0123456789abcdef";
@@ -125,8 +152,14 @@ bool SendActivity(HANDLE pipe) {
     addButton(extraValues[Button1Text], extraValues[Button1Url]);
     addButton(extraValues[Button2Text], extraValues[Button2Url]);
     if (!buttons.empty()) extras += "\"buttons\":[" + buttons + "],";
+    std::string party;
+    addField(party, "id", extraValues[PartyId]);
+    int currentSize = -1, maxSize = -1;
+    if (ParsePartySizes(extraValues[PartyCurrent], extraValues[PartyMax], currentSize, maxSize) && currentSize >= 0)
+        party += "\"size\":[" + std::to_string(currentSize) + "," + std::to_string(maxSize) + "],";
+    if (!party.empty()) { party.pop_back(); extras += "\"party\":{" + party + "},"; }
     std::string activity = "{\"cmd\":\"SET_ACTIVITY\",\"args\":{\"pid\":" + std::to_string(GetCurrentProcessId())
-        + ",\"activity\":{" + (activityName.empty() ? "" : "\"name\":\"" + JsonEscape(activityName) + "\",")
+        + ",\"activity\":{\"type\":" + std::to_string(activityType) + "," + (activityName.empty() ? "" : "\"name\":\"" + JsonEscape(activityName) + "\",")
         + (activityDetails.empty() ? "" : "\"details\":\"" + JsonEscape(activityDetails) + "\",")
         + extras + timeField + "}},\"nonce\":\"" + std::to_string(++nonce) + "\"}";
     return WriteFrame(pipe, 1, activity);
@@ -239,6 +272,15 @@ INT_PTR CALLBACK SettingsProc(HWND dialog, UINT message, WPARAM wParam, LPARAM) 
         SetDlgItemTextW(dialog, ID_DISCORD_SMALL_TEXT_LABEL, DISCORD_IMAGE_TEXT_LABEL);
         SetDlgItemTextW(dialog, ID_DISCORD_BUTTON1_LABEL, DISCORD_BUTTON1_LABEL);
         SetDlgItemTextW(dialog, ID_DISCORD_BUTTON2_LABEL, DISCORD_BUTTON2_LABEL);
+        SetDlgItemTextW(dialog, ID_DISCORD_TYPE_LABEL, DISCORD_TYPE_LABEL);
+        SetDlgItemTextW(dialog, ID_DISCORD_PARTY_LABEL, DISCORD_PARTY_LABEL);
+        SetDlgItemTextW(dialog, ID_DISCORD_PARTY_SIZE_LABEL, DISCORD_PARTY_SIZE_LABEL);
+        const wchar_t* typeLabels[] = {DISCORD_TYPE_PLAYING, DISCORD_TYPE_LISTENING, DISCORD_TYPE_WATCHING, DISCORD_TYPE_COMPETING};
+        DWORD selectedType = ReadActivityType();
+        for (size_t i = 0; i < ARRAYSIZE(ActivityTypes); ++i) {
+            SendDlgItemMessageW(dialog, ID_DISCORD_TYPE, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(typeLabels[i]));
+            if (ActivityTypes[i] == selectedType) SendDlgItemMessageW(dialog, ID_DISCORD_TYPE, CB_SETCURSEL, i, 0);
+        }
         std::array<std::wstring, ExtraCount> extras{};
         ReadExtraFields(extras);
         for (size_t i = 0; i < ExtraCount; ++i) {
@@ -286,6 +328,13 @@ INT_PTR CALLBACK SettingsProc(HWND dialog, UINT message, WPARAM wParam, LPARAM) 
             MessageBoxW(dialog, DISCORD_BUTTON_ERROR, DISCORD_ERROR_TITLE, MB_OK | MB_ICONWARNING);
             return TRUE;
         }
+        int currentSize = -1, maxSize = -1;
+        if (!ParsePartySizes(extraUtf8[PartyCurrent], extraUtf8[PartyMax], currentSize, maxSize)) {
+            MessageBoxW(dialog, DISCORD_PARTY_ERROR, DISCORD_ERROR_TITLE, MB_OK | MB_ICONWARNING);
+            return TRUE;
+        }
+        LRESULT typeIndex = SendDlgItemMessageW(dialog, ID_DISCORD_TYPE, CB_GETCURSEL, 0, 0);
+        DWORD selectedType = (typeIndex >= 0 && static_cast<size_t>(typeIndex) < ARRAYSIZE(ActivityTypes)) ? ActivityTypes[typeIndex] : 0;
         DWORD enabled = IsDlgButtonChecked(dialog, ID_DISCORD_ENABLED) == BST_CHECKED ? 1 : 0;
         for (size_t i = 0; i < ExtraCount; ++i) {
             if (RegSetValueExW(m_regset, ExtraFields[i].registry, 0, REG_SZ, reinterpret_cast<const BYTE*>(extras[i].c_str()), static_cast<DWORD>((extras[i].size() + 1) * sizeof(wchar_t))) != ERROR_SUCCESS) {
@@ -293,7 +342,8 @@ INT_PTR CALLBACK SettingsProc(HWND dialog, UINT message, WPARAM wParam, LPARAM) 
                 return TRUE;
             }
         }
-        if (RegSetValueExW(m_regset, L"DiscordFixedSeconds", 0, REG_SZ, reinterpret_cast<const BYTE*>(seconds), static_cast<DWORD>((wcslen(seconds) + 1) * sizeof(wchar_t))) != ERROR_SUCCESS ||
+        if (RegSetValueExW(m_regset, L"DiscordActivityType", 0, REG_DWORD, reinterpret_cast<const BYTE*>(&selectedType), sizeof(selectedType)) != ERROR_SUCCESS ||
+            RegSetValueExW(m_regset, L"DiscordFixedSeconds", 0, REG_SZ, reinterpret_cast<const BYTE*>(seconds), static_cast<DWORD>((wcslen(seconds) + 1) * sizeof(wchar_t))) != ERROR_SUCCESS ||
             RegSetValueExW(m_regset, L"DiscordName", 0, REG_SZ, reinterpret_cast<const BYTE*>(name), static_cast<DWORD>((wcslen(name) + 1) * sizeof(wchar_t))) != ERROR_SUCCESS ||
             RegSetValueExW(m_regset, L"DiscordDetails", 0, REG_SZ, reinterpret_cast<const BYTE*>(details), static_cast<DWORD>((wcslen(details) + 1) * sizeof(wchar_t))) != ERROR_SUCCESS ||
             RegSetValueExW(m_regset, L"DiscordEnabled", 0, REG_DWORD, reinterpret_cast<const BYTE*>(&enabled), sizeof(enabled)) != ERROR_SUCCESS) {
@@ -306,6 +356,7 @@ INT_PTR CALLBACK SettingsProc(HWND dialog, UINT message, WPARAM wParam, LPARAM) 
             activityDetails = std::move(utf8);
             activityName = std::move(nameUtf8);
             extraValues = std::move(extraUtf8);
+            activityType = selectedType;
             fixedSeconds = parsedSeconds;
         }
         if (enabled) {
@@ -334,6 +385,7 @@ void DiscordPresence_Initialize() {
         programStarted = static_cast<long long>(time(nullptr));
     }
     ReadSettings(enabled, details, name, seconds);
+    activityType = ReadActivityType();
     if (!ToUtf8(details, activityDetails)) ToUtf8(DISCORD_DEFAULT_DETAILS, activityDetails);
     if (!ToUtf8(name, activityName)) activityName.clear();
     std::array<std::wstring, ExtraCount> extras{};

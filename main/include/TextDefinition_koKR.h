@@ -101,6 +101,13 @@
 #define MENU_LOG_TEXT				L"로그"
 #define MENU_CLOSE_TEXT				L"닫기"
 #define MENU_DISCORD_TEXT           L"Discord 활동 설정..."
+#define MENU_NOTIFICATION_RELAY_TEXT L"모바일 알림 중계"
+#define MENU_NOTIFICATION_RELAY_SETTINGS_TEXT L"모바일 알림 중계 설정..."
+#define MENU_NOTIFICATION_RELAY_ERROR_TEXT L"모바일 알림 중계를 시작할 수 없습니다."
+#define MENU_NOTIFICATION_RELAY_SAVE_ERROR_TEXT L"모바일 알림 중계 설정을 저장할 수 없습니다."
+#define MENU_COPY_PATH_TEXT         L"전체 경로 복사"
+#define MENU_COPY_PATH_OPTION_TEXT  L"파일 탐색기에서 전체 경로 복사"
+#define MENU_COPY_PATH_ERROR_TEXT   L"파일 탐색기 메뉴를 변경하지 못했습니다."
 
 // Discord activity
 #define DISCORD_TITLE               L"Discord 활동 설정"
@@ -123,6 +130,14 @@
 #define DISCORD_BUTTON2_LABEL       L"버튼 2: 이름 / URL"
 #define DISCORD_BUTTON_ERROR        L"각 버튼의 이름과 http:// 또는 https:// URL을 모두 입력하세요. 이름은 32자 이하여야 합니다."
 #define DISCORD_FIELD_ERROR         L"입력한 내용이 허용된 길이를 넘거나 올바르지 않습니다."
+#define DISCORD_TYPE_LABEL          L"활동 종류"
+#define DISCORD_TYPE_PLAYING        L"플레이 중"
+#define DISCORD_TYPE_LISTENING      L"듣는 중"
+#define DISCORD_TYPE_WATCHING       L"시청 중"
+#define DISCORD_TYPE_COMPETING      L"경쟁 중"
+#define DISCORD_PARTY_LABEL         L"파티 ID (선택)"
+#define DISCORD_PARTY_SIZE_LABEL    L"파티 인원: 현재 / 최대 (모두 입력하거나 비움)"
+#define DISCORD_PARTY_ERROR         L"파티 현재 인원(0~999999)과 최대 인원(1~999999)을 모두 입력하세요."
 
 //Link
 #define LINK_STYLE					L"https://learn.microsoft.com/ko-kr/windows/win32/winmsg/window-styles"

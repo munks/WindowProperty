@@ -11,6 +11,11 @@
 #define ID_DLG_PROP				5 	//Prop Change
 #define ID_DLG_HOTKEY			6 	//Change Hotkey
 #define ID_DLG_DISCORD            7
+#define ID_DLG_RELAY_FILTER        8
+#define ID_RELAY_EXCLUDED          540
+#define ID_RELAY_IP                541
+#define ID_RELAY_KEY               542
+#define ID_RELAY_STATUS            543
 #define ID_DISCORD_ENABLED        510
 #define ID_DISCORD_DETAILS        511
 #define ID_DISCORD_LABEL          512
@@ -34,6 +39,13 @@
 #define ID_DISCORD_BUTTON2_LABEL  530
 #define ID_DISCORD_BUTTON2_TEXT   531
 #define ID_DISCORD_BUTTON2_URL    532
+#define ID_DISCORD_TYPE_LABEL     533
+#define ID_DISCORD_TYPE           534
+#define ID_DISCORD_PARTY_LABEL    535
+#define ID_DISCORD_PARTY_ID       536
+#define ID_DISCORD_PARTY_SIZE_LABEL 537
+#define ID_DISCORD_PARTY_CURRENT  538
+#define ID_DISCORD_PARTY_MAX      539
 
 #define ID_BUTTON_PROP			100
 #define ID_BUTTON_NAME			101
@@ -129,5 +141,8 @@
 #define TN_MENU_CLOSE			4
 #define TN_MENU_LOG				5
 #define TN_MENU_DISCORD           6
+#define TN_MENU_COPY_PATH         7
+#define TN_MENU_NOTIFICATION_RELAY 8
+#define TN_MENU_NOTIFICATION_RELAY_SETTINGS 9
 
 #define TN_CLICK				100

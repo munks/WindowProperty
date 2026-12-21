@@ -1,5 +1,6 @@
 #include "global.hpp"
 #include "discord_presence.hpp"
+#include "notification_relay.hpp"
 
 //Variable
 
@@ -117,6 +118,10 @@ static LRESULT CALLBACK MainProc (HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lP
 	
 	WindowEventCase(uMsg) {
 		WindowEvent(WM_TIMER) {
+			if (wParam == NOTIFICATION_RELAY_TIMER) {
+				NotificationRelay_Poll(hwnd);
+				return 0;
+			}
 			if (wParam == TRAY_RETRY_TIMER) {
 				Main_RetryTrayIconRegistration(hwnd);
 				return 0;
@@ -511,8 +516,18 @@ int WINAPI wWinMain (_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance,
 	}
 	
 	LocalFree(cmdArgs);
-	
+
 	DiscordPresence_Initialize();
+	DWORD relayEnabled = 0;
+	DWORD relayEnabledSize = sizeof(relayEnabled);
+	if (RegGetValueW(m_regset, nullptr, L"RelayEnabled", RRF_RT_REG_DWORD,
+		nullptr, &relayEnabled, &relayEnabledSize) == ERROR_SUCCESS && relayEnabled == 1) {
+		if (NotificationRelay_Start(m_main, NOTIFICATION_RELAY_TIMER)) {
+			Menu_SetMenuState(TN_MENU_NOTIFICATION_RELAY, TRUE);
+		} else {
+			OutputDebugStringW(L"WindowProperty: could not restore mobile relay.\n");
+		}
+	}
 
 	//Message Loop
 	MSG msg = {};
@@ -522,6 +537,8 @@ int WINAPI wWinMain (_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance,
 	}
 
 	DiscordPresence_Stop();
+	KillTimer(m_main, NOTIFICATION_RELAY_TIMER);
+	NotificationRelay_Stop();
 	KillTimer(m_main, TRAY_RETRY_TIMER);
 	DestroyMenu(me_menu);
 	DeleteObject(m_font);

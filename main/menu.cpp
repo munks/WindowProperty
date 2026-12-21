@@ -1,5 +1,8 @@
-﻿#include "global.hpp"
+#include "global.hpp"
 #include "discord_presence.hpp"
+#include "notification_relay.hpp"
+#include <shlobj.h>
+#include "../copypath/CopyPath.hpp"
 
 //Variable
 
@@ -112,7 +115,7 @@ static void Menu_SetRTContext (BOOL add) {
 	}
 }
 
-static void Menu_DeleteNotifyIcon (HWND hwnd, UINT uMsg, UINT_PTR idEvent, DWORD dwTime) {
+static void CALLBACK Menu_DeleteNotifyIcon (HWND hwnd, UINT uMsg, UINT_PTR idEvent, DWORD dwTime) {
 	//Remove Info
 	ZeroMemory(me_nid.szInfo, sizeof(me_nid.szInfo));
 	Shell_NotifyIcon(NIM_MODIFY, &me_nid);
@@ -166,11 +169,114 @@ void Menu_SetMenuString (WORD message, LPWSTR str) {
 	SetMenuItemInfo(me_menu, MAKELONG(ID_BUTTON_ICON, message), false, &me_mi);
 }
 
+static constexpr LPCWSTR CopyPathKeys[] = {
+	L"Software\\Classes\\*\\shell\\WindowProperty.CopyPath",
+	L"Software\\Classes\\Directory\\shell\\WindowProperty.CopyPath",
+};
+
+static bool Menu_IsCopyPathEnabled() {
+	for (auto key : CopyPathKeys) {
+		HKEY registered;
+		if (RegOpenKeyExW(HKEY_CURRENT_USER, key, 0, KEY_QUERY_VALUE, &registered) != ERROR_SUCCESS) {
+			return false;
+		}
+		RegCloseKey(registered);
+	}
+	return true;
+}
+
+static const std::wstring CopyPathClassKey = std::wstring(L"Software\\Classes\\CLSID\\") + CopyPathClsidText;
+
+static void Menu_RemoveCopyPath() {
+	for (auto key : CopyPathKeys) {
+		RegDeleteTreeW(HKEY_CURRENT_USER, key);
+	}
+	RegDeleteTreeW(HKEY_CURRENT_USER, CopyPathClassKey.c_str());
+}
+
+static bool Menu_RegisterCopyPath() {
+	std::wstring dllPath(32768, L'\0');
+	const DWORD capacity = static_cast<DWORD>(dllPath.size());
+	const DWORD length = GetModuleFileNameW(nullptr, dllPath.data(), capacity);
+	if (!length || length >= capacity) return false;
+
+	dllPath.resize(length);
+	dllPath.resize(dllPath.find_last_of(L'\\') + 1);
+	dllPath += CopyPathDllName;
+	const DWORD attributes = GetFileAttributesW(dllPath.c_str());
+	if (attributes == INVALID_FILE_ATTRIBUTES || (attributes & FILE_ATTRIBUTE_DIRECTORY)) return false;
+
+	const std::wstring server = CopyPathClassKey + L"\\InprocServer32";
+	if (RegSetKeyValueW(HKEY_CURRENT_USER, server.c_str(), nullptr, REG_SZ, dllPath.c_str(),
+			static_cast<DWORD>((dllPath.size() + 1) * sizeof(wchar_t))) != ERROR_SUCCESS ||
+		RegSetKeyValueW(HKEY_CURRENT_USER, server.c_str(), L"ThreadingModel", REG_SZ,
+			L"Apartment", sizeof(L"Apartment")) != ERROR_SUCCESS) {
+		Menu_RemoveCopyPath();
+		return false;
+	}
+
+	for (auto key : CopyPathKeys) {
+		const std::wstring commandKey = std::wstring(key) + L"\\command";
+		if (RegSetKeyValueW(HKEY_CURRENT_USER, commandKey.c_str(), L"DelegateExecute", REG_SZ,
+				CopyPathClsidText, sizeof(CopyPathClsidText)) != ERROR_SUCCESS ||
+			RegSetKeyValueW(HKEY_CURRENT_USER, commandKey.c_str(), nullptr, REG_SZ,
+				L"", sizeof(L"")) != ERROR_SUCCESS ||
+			RegSetKeyValueW(HKEY_CURRENT_USER, key, L"MultiSelectModel", REG_SZ,
+				L"Single", sizeof(L"Single")) != ERROR_SUCCESS ||
+			RegSetKeyValueW(HKEY_CURRENT_USER, key, nullptr, REG_SZ,
+				MENU_COPY_PATH_TEXT, sizeof(MENU_COPY_PATH_TEXT)) != ERROR_SUCCESS) {
+			Menu_RemoveCopyPath();
+			return false;
+		}
+	}
+	return true;
+}
+
 void Menu_ExecuteNotifyEvent (WORD message) {
 	RECT rect;
 	BOOL changed;
 	
 	switch (message) {
+		case TN_MENU_COPY_PATH: {
+			if (Menu_IsCopyPathEnabled()) {
+				Menu_RemoveCopyPath();
+			} else if (!Menu_RegisterCopyPath()) {
+				MessageBoxW(m_main, MENU_COPY_PATH_ERROR_TEXT, L"WindowProperty", MB_OK | MB_ICONERROR);
+			}
+			SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr);
+			Menu_SetMenuState(TN_MENU_COPY_PATH, Menu_IsCopyPathEnabled());
+			break;
+		}
+		case TN_MENU_NOTIFICATION_RELAY: {
+			const bool wasRunning = NotificationRelay_IsRunning();
+			DWORD saved = 0;
+			DWORD size = sizeof(saved);
+			const DWORD enabled = !(RegGetValueW(m_regset, nullptr, L"RelayEnabled",
+				RRF_RT_REG_DWORD, nullptr, &saved, &size) == ERROR_SUCCESS && saved == 1);
+			if (enabled && !NotificationRelay_Start(m_main, NOTIFICATION_RELAY_TIMER)) {
+				MessageBoxW(m_main, MENU_NOTIFICATION_RELAY_ERROR_TEXT, L"WindowProperty", MB_OK | MB_ICONERROR);
+				break;
+			}
+			if (RegSetValueExW(m_regset, L"RelayEnabled", 0, REG_DWORD,
+				reinterpret_cast<const BYTE*>(&enabled), sizeof(enabled)) != ERROR_SUCCESS) {
+				if (!wasRunning && enabled) {
+					KillTimer(m_main, NOTIFICATION_RELAY_TIMER);
+					NotificationRelay_Stop();
+				}
+				MessageBoxW(m_main, MENU_NOTIFICATION_RELAY_SAVE_ERROR_TEXT, L"WindowProperty", MB_OK | MB_ICONERROR);
+				break;
+			}
+			if (!enabled) {
+				KillTimer(m_main, NOTIFICATION_RELAY_TIMER);
+				NotificationRelay_Stop();
+			}
+			Menu_SetMenuState(TN_MENU_NOTIFICATION_RELAY, enabled);
+			break;
+		}
+		case TN_MENU_NOTIFICATION_RELAY_SETTINGS: {
+			NotificationRelay_ShowSettings(m_main);
+			break;
+		}
 		case TN_MENU_DISCORD: {
 			DiscordPresence_ShowSettings();
 			break;
@@ -272,6 +378,11 @@ void Menu_MakeMenu () {
 	AppendMenu(me_menu, MF_STRING | MF_UNCHECKED, MAKELONG(ID_BUTTON_ICON, TN_MENU_INIT), MENU_START_TEXT);
 	AppendMenu(me_menu, MF_STRING | MF_UNCHECKED, MAKELONG(ID_BUTTON_ICON, TN_MENU_RT), MENU_RUNTIME_TEXT);
 	AppendMenu(me_menu, MF_STRING, MAKELONG(ID_BUTTON_ICON, TN_MENU_DISCORD), MENU_DISCORD_TEXT);
+	AppendMenu(me_menu, MF_STRING, MAKELONG(ID_BUTTON_ICON, TN_MENU_NOTIFICATION_RELAY), MENU_NOTIFICATION_RELAY_TEXT);
+	Menu_SetMenuState(TN_MENU_NOTIFICATION_RELAY, NotificationRelay_IsRunning());
+	AppendMenu(me_menu, MF_STRING, MAKELONG(ID_BUTTON_ICON, TN_MENU_NOTIFICATION_RELAY_SETTINGS), MENU_NOTIFICATION_RELAY_SETTINGS_TEXT);
+	AppendMenu(me_menu, MF_STRING, MAKELONG(ID_BUTTON_ICON, TN_MENU_COPY_PATH), MENU_COPY_PATH_OPTION_TEXT);
+	Menu_SetMenuState(TN_MENU_COPY_PATH, Menu_IsCopyPathEnabled());
 	AppendMenu(me_menu, MF_SEPARATOR, 0, nullptr);
 	AppendMenu(me_menu, MF_STRING | MF_UNCHECKED, MAKELONG(ID_BUTTON_ICON, TN_MENU_LOG), MENU_LOG_TEXT);
 	AppendMenu(me_menu, MF_SEPARATOR, 0, nullptr);

@@ -79,6 +79,7 @@
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
     <OutDir>..\bin\</OutDir>
+    <TargetName>WindowProperty</TargetName>
   </PropertyGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
     <ClCompile>
@@ -172,11 +173,12 @@ if errorlevel 1 exit /b 1</Command>
   </ItemDefinitionGroup>
   <ItemGroup>
     <ResourceCompile Include="resource.rc">
-      <AdditionalIncludeDirectories Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Include</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>Include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ResourceCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="include\discord_presence.hpp" />
+    <ClInclude Include="include\notification_relay.hpp" />
     <ClInclude Include="include\control.hpp" />
     <ClInclude Include="include\debug.hpp" />
     <ClInclude Include="include\dlgfunction.hpp" />
@@ -197,6 +199,7 @@ if errorlevel 1 exit /b 1</Command>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="discord_presence.cpp" />
+    <ClCompile Include="notification_relay.cpp" />
     <ClCompile Include="control.cpp" />
     <ClCompile Include="debug.cpp" />
     <ClCompile Include="dlgfunction.cpp" />
@@ -216,4 +219,10 @@ if errorlevel 1 exit /b 1</Command>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>
+  <ItemGroup Condition="'$(Configuration)'=='Release'">
+    <ProjectReference Include="..\copypath\copypath.vcxproj">
+      <Project>{6685D088-AB89-49A2-8BA3-5C00C5B886CE}</Project>
+      <LinkLibraryDependencies>false</LinkLibraryDependencies>
+    </ProjectReference>
+  </ItemGroup>
 </Project>

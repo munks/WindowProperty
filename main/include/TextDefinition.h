@@ -101,6 +101,13 @@
 #define MENU_LOG_TEXT				L"Log"
 #define MENU_CLOSE_TEXT				L"Close"
 #define MENU_DISCORD_TEXT           L"Discord activity settings..."
+#define MENU_NOTIFICATION_RELAY_TEXT L"Mobile notification relay"
+#define MENU_NOTIFICATION_RELAY_SETTINGS_TEXT L"Mobile relay settings..."
+#define MENU_NOTIFICATION_RELAY_ERROR_TEXT L"Could not start the mobile notification relay."
+#define MENU_NOTIFICATION_RELAY_SAVE_ERROR_TEXT L"Could not save the mobile relay setting."
+#define MENU_COPY_PATH_TEXT         L"Copy full path"
+#define MENU_COPY_PATH_OPTION_TEXT  L"Copy full path in File Explorer"
+#define MENU_COPY_PATH_ERROR_TEXT   L"Could not update the File Explorer menu."
 
 // Discord activity
 #define DISCORD_TITLE               L"Discord activity settings"
@@ -123,6 +130,14 @@
 #define DISCORD_BUTTON2_LABEL       L"Button 2: label / URL"
 #define DISCORD_BUTTON_ERROR        L"Each button needs both a label and an http:// or https:// URL. Labels must be at most 32 characters."
 #define DISCORD_FIELD_ERROR         L"One or more fields exceed the allowed length or contain invalid text."
+#define DISCORD_TYPE_LABEL          L"Activity type"
+#define DISCORD_TYPE_PLAYING        L"Playing"
+#define DISCORD_TYPE_LISTENING      L"Listening"
+#define DISCORD_TYPE_WATCHING       L"Watching"
+#define DISCORD_TYPE_COMPETING      L"Competing"
+#define DISCORD_PARTY_LABEL         L"Party ID (optional)"
+#define DISCORD_PARTY_SIZE_LABEL    L"Party size: current / maximum (both optional)"
+#define DISCORD_PARTY_ERROR         L"Enter both party sizes: 0 to 999999 current and 1 to 999999 maximum."
 
 //Link
 #define LINK_STYLE					L"https://learn.microsoft.com/en-us/windows/win32/winmsg/window-styles"

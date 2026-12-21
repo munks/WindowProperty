@@ -95,7 +95,7 @@ static void Thread_WriteResult (LPPTDATA data, bool forceEnded) {
 	WriteFile(t_file, output, (DWORD)strlen(output), &cnt, nullptr); //Write - Accumuulated Time
 }
 
-static DWORD Thread_Run (LPVOID lpptdata) {
+static DWORD WINAPI Thread_Run (LPVOID lpptdata) {
 	LPPTDATA data = (LPPTDATA)lpptdata;
 	HANDLE handles[2] = {data->endEvt, nullptr};
 	DWORD result;
