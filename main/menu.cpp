@@ -51,7 +51,7 @@ static bool Menu_SetStartup (BOOL add) {
 	tri->put_Author(_bstr_t(L"Duality"));
 
 	CHECK_HR_REMOVE(td->get_Principal(&tp));
-	tp->put_RunLevel(TASK_RUNLEVEL_HIGHEST);
+	tp->put_RunLevel(TASK_RUNLEVEL_LUA);
 	tp->put_LogonType(TASK_LOGON_INTERACTIVE_TOKEN);
 
 	CHECK_HR_REMOVE(td->get_Settings(&ts));
@@ -87,32 +87,6 @@ static bool Menu_SetStartup (BOOL add) {
 	rtn = SUCCEEDED(tf->DeleteTask(_bstr_t(L"WindowProperty"), 0));
 	Final:
 	return rtn;
-}
-
-static void Menu_SetRTContext (BOOL add) {
-	HKEY tmpkey;
-	HKEY tmpkey2;
-	wchar_t path[MAX_PATH];
-	wchar_t regval[MAX_PATH];
-	
-	GetModuleFileName(nullptr, path, MAX_PATH);
-	
-	RegCreateKeyEx(HKEY_CURRENT_USER, L"SOFTWARE\\Classes\\exefile\\shell\\WindowPropertyRTChecker", 0, nullptr, 0, KEY_ALL_ACCESS, nullptr, &tmpkey, nullptr);
-	if (!add) {
-		RegDeleteTree(tmpkey, nullptr);
-		RegCloseKey(tmpkey);
-		RegDeleteKey(HKEY_CURRENT_USER, L"SOFTWARE\\Classes\\exefile\\shell\\WindowPropertyRTChecker");
-	} else {
-		wcscpy_s(regval, ARRAYSIZE(regval), BUTTON_RUNTIME_CAPTION);
-		RegSetValueEx(tmpkey, nullptr, 0, REG_SZ, (BYTE*)regval, (DWORD)((wcslen(regval) + 1) * 2));
-		swprintf_s(regval, ARRAYSIZE(regval), L"\"%ls\",0", path);
-		RegSetValueEx(tmpkey, L"Icon", 0, REG_SZ, (BYTE*)regval, (DWORD)((wcslen(regval) + 1) * 2));
-		RegCreateKeyEx(tmpkey, L"command", 0, nullptr, 0, KEY_ALL_ACCESS, nullptr, &tmpkey2, nullptr);
-		swprintf_s(regval, ARRAYSIZE(regval), L"\"%ls\" -rtcheck \"%%1\"", path);
-		RegSetValueEx(tmpkey2, nullptr, 0, REG_SZ, (BYTE*)regval, (DWORD)((wcslen(regval) + 1) * 2));
-		RegCloseKey(tmpkey);
-		RegCloseKey(tmpkey2);
-	}
 }
 
 static void CALLBACK Menu_DeleteNotifyIcon (HWND hwnd, UINT uMsg, UINT_PTR idEvent, DWORD dwTime) {
@@ -297,8 +271,7 @@ void Menu_ExecuteNotifyEvent (WORD message) {
 		}
 		case TN_MENU_MOVE:
 		case TN_MENU_CLIP:
-		case TN_MENU_INIT:
-		case TN_MENU_RT: {
+		case TN_MENU_INIT: {
 			me_mi.fMask = MIIM_STATE;
 			GetMenuItemInfo(me_menu, MAKELONG(ID_BUTTON_ICON, message), false, &me_mi);
 			me_mi.fState ^= MFS_CHECKED;
@@ -314,9 +287,6 @@ void Menu_ExecuteNotifyEvent (WORD message) {
 				case TN_MENU_INIT:
 					me_mi.fState = Menu_SetStartup(changed) ? MFS_CHECKED : MFS_UNCHECKED;
 					SetMenuItemInfo(me_menu, MAKELONG(ID_BUTTON_ICON, message), false, &me_mi);
-					break;
-				case TN_MENU_RT:
-					Menu_SetRTContext(changed);
 					break;
 			}
 			break;
@@ -376,7 +346,6 @@ void Menu_MakeMenu () {
 	AppendMenu(me_menu, MF_STRING | MF_UNCHECKED, MAKELONG(ID_BUTTON_ICON, TN_MENU_MOVE), MENU_MOVE_TEXT);
 	AppendMenu(me_menu, MF_STRING | MF_UNCHECKED, MAKELONG(ID_BUTTON_ICON, TN_MENU_CLIP), MENU_CLIP_TEXT);
 	AppendMenu(me_menu, MF_STRING | MF_UNCHECKED, MAKELONG(ID_BUTTON_ICON, TN_MENU_INIT), MENU_START_TEXT);
-	AppendMenu(me_menu, MF_STRING | MF_UNCHECKED, MAKELONG(ID_BUTTON_ICON, TN_MENU_RT), MENU_RUNTIME_TEXT);
 	AppendMenu(me_menu, MF_STRING, MAKELONG(ID_BUTTON_ICON, TN_MENU_DISCORD), MENU_DISCORD_TEXT);
 	AppendMenu(me_menu, MF_STRING, MAKELONG(ID_BUTTON_ICON, TN_MENU_NOTIFICATION_RELAY), MENU_NOTIFICATION_RELAY_TEXT);
 	Menu_SetMenuState(TN_MENU_NOTIFICATION_RELAY, NotificationRelay_IsRunning());

@@ -2,9 +2,8 @@ package lan.relay;
 
 import android.app.Notification;
 import android.content.Context;
+import android.content.pm.PackageManager;
 import android.os.Bundle;
-import android.util.Patterns;
-import java.util.regex.Matcher;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
 import android.util.Log;
@@ -47,19 +46,9 @@ public class Relay extends NotificationListenerService {
 
     private static String clip(CharSequence text, int limit) {
         if (text == null) return "";
-        String value = text.toString();
+        String value = text.toString().replace("\u2068", "").replace("\u2069", "");
         return value.substring(0, value.offsetByCodePoints(0,
             Math.min(limit, value.codePointCount(0, value.length()))));
-    }
-
-    private static String findUrl(String text) {
-        Matcher matcher = Patterns.WEB_URL.matcher(text);
-        while (matcher.find()) {
-            String url = matcher.group();
-            if (url.regionMatches(true, 0, "https://", 0, 8)
-                || url.regionMatches(true, 0, "http://", 0, 7)) return url;
-        }
-        return "";
     }
 
     static void enqueue(Context context, String pkg, String title, String body) {
@@ -74,6 +63,15 @@ public class Relay extends NotificationListenerService {
         if (address.isEmpty() || secret.length() != 128) return;
         WORKER.execute(() -> {
             try {
+                String appName = pkg;
+                try {
+                    PackageManager manager = context.getPackageManager();
+                    String label = clip(manager.getApplicationLabel(
+                        manager.getApplicationInfo(pkg, 0)), 120);
+                    if (!label.isEmpty()) appName = label;
+                } catch (PackageManager.NameNotFoundException | SecurityException ignored) {
+                    // Keep the package name when the label is unavailable.
+                }
                 byte[] keys = new byte[64];
                 for (int i = 0; i < keys.length; i++) {
                     keys[i] = (byte) Integer.parseInt(secret.substring(i * 2, i * 2 + 2), 16);
@@ -81,8 +79,8 @@ public class Relay extends NotificationListenerService {
                 byte[] iv = new byte[16];
                 RANDOM.nextBytes(iv);
                 byte[] json = new JSONObject().put("app", pkg).put("title", title)
+                    .put("appName", appName)
                     .put("body", body).put("notificationKey", notificationKey)
-                    .put("url", findUrl(title + "\n" + body))
                     .toString().getBytes(StandardCharsets.UTF_8);
                 Cipher cipher = Cipher.getInstance("AES/CBC/PKCS5Padding");
                 cipher.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(keys, 0, 32, "AES"),

@@ -65,9 +65,6 @@
 #define BUTTON_MODULE_CAPTION		L"모듈 확인"
 #define BUTTON_MODULE_TOOLTIP		L"프로세스에 로드된 모듈 목록 확인"
 
-//ID_BUTTON_RUNTIME
-#define BUTTON_RUNTIME_CAPTION		L"런타임 체크"
-#define BUTTON_RUNTIME_TOOLTIP		L"프로세스 종료 시 시작 시간, 종료 시간, 가동 시간을 기록합니다"
 
 //ID_BUTTON_STOP
 #define BUTTON_STOP_CAPTION			L"창 일시 정지"
@@ -97,7 +94,6 @@
 #define MENU_CLIP_TEXT				L"커서 가두기"
 #define MENU_CLIP_TEXT_FORMAT		L"커서 가두기 (%ls)"
 #define MENU_START_TEXT				L"시작 프로그램에 추가"
-#define MENU_RUNTIME_TEXT			L"컨텍스트 메뉴에 런타임 체크 추가 (.exe)"
 #define MENU_LOG_TEXT				L"로그"
 #define MENU_CLOSE_TEXT				L"닫기"
 #define MENU_DISCORD_TEXT           L"Discord 활동 설정..."
@@ -175,12 +171,6 @@
 #define DLG_PROP_ADD_FILTER			L"초기화"
 #define DLG_PROP_CONFIRM			L"확인"
 #define DLG_PROP_CANCEL				L"취소"
-#define DLG_PROP_TIME				L"런타임: %d시간 %d분 %d초 %03d"
-#define DLG_PROP_TIME_ACC_DENIED	L"런타임: 액세스가 거부되어 불러올 수 없습니다."
-#define DLG_THREAD_TIME				L"프로세스가 이미 탐지 상태입니다."
-#define DLG_THREAD_HOUR				"시간"
-#define DLG_THREAD_MINUTE			"분"
-#define DLG_THREAD_SECOND			"초"
 
 //Virtual Key
 #define VK_NONE						L"(없음)"

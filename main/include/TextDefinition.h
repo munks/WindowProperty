@@ -65,9 +65,6 @@
 #define BUTTON_MODULE_CAPTION		L"Module Check"
 #define BUTTON_MODULE_TOOLTIP		L"Check Loaded Module List On Process"
 
-//ID_BUTTON_RUNTIME
-#define BUTTON_RUNTIME_CAPTION		L"Check Runtime"
-#define BUTTON_RUNTIME_TOOLTIP		L"When Process Terminated, Record Start Time, End Time, Runtime"
 
 //ID_BUTTON_STOP
 #define BUTTON_STOP_CAPTION			L"Pause Window"
@@ -97,7 +94,6 @@
 #define MENU_CLIP_TEXT				L"Clip Cursor"
 #define MENU_CLIP_TEXT_FORMAT		L"Clip Cursor (%ls)"
 #define MENU_START_TEXT				L"Add Startup"
-#define MENU_RUNTIME_TEXT			L"Add Check Runtime On Context Menu (.exe)"
 #define MENU_LOG_TEXT				L"Log"
 #define MENU_CLOSE_TEXT				L"Close"
 #define MENU_DISCORD_TEXT           L"Discord activity settings..."
@@ -175,12 +171,6 @@
 #define DLG_PROP_ADD_FILTER			L"Reset"
 #define DLG_PROP_CONFIRM			L"Confirm"
 #define DLG_PROP_CANCEL				L"Cancel"
-#define DLG_PROP_TIME				L"Runtime: %dh %dm %ds %03d"
-#define DLG_PROP_TIME_ACC_DENIED	L"Runtime: Unable to load because access denied."
-#define DLG_THREAD_TIME				L"The process is already in detection state."
-#define DLG_THREAD_HOUR				"h"
-#define DLG_THREAD_MINUTE			"m"
-#define DLG_THREAD_SECOND			"s"
 
 //Virtual Key
 #define VK_NONE						L"(None)"

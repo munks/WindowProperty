@@ -9,8 +9,8 @@ function Invoke-BuildTool {
     if ($LASTEXITCODE -ne 0) { throw "$Tool exited with $LASTEXITCODE" }
 }
 $env:JAVA_HOME = $Jdk
-$tools = Join-Path $Sdk 'build-tools\36.0.0'
-$android = Join-Path $Sdk 'platforms\android-35\android.jar'
+$tools = Join-Path $Sdk 'build-tools\37.0.0'
+$android = Join-Path $Sdk 'platforms\android-36\android.jar'
 $stage = Join-Path $PSScriptRoot '.build'
 $output = $stage
 New-Item -ItemType Directory -Force "$stage\classes" | Out-Null

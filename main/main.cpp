@@ -1,6 +1,7 @@
 #include "global.hpp"
 #include "discord_presence.hpp"
 #include "notification_relay.hpp"
+#include <vector>
 
 //Variable
 
@@ -10,7 +11,6 @@ HINSTANCE m_hInstance;
 HFONT m_font;
 HKEY m_regkey;
 HKEY m_regset;
-HKEY m_regrec;
 
 static UINT WM_TASKBARCREATED = RegisterWindowMessage(L"TaskbarCreated");
 static constexpr UINT_PTR TRAY_RETRY_TIMER = 2;
@@ -153,13 +153,6 @@ static LRESULT CALLBACK MainProc (HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lP
 			}
 			break;
 		}
-		WindowEvent(WM_COPYDATA) {
-			if (((COPYDATASTRUCT*)lParam)->dwData == 1) {
-				wcscpy_s(path, ARRAYSIZE(path), (LPWSTR)((COPYDATASTRUCT*)lParam)->lpData);
-				Thread_CreateThreadProcess(path);
-			}
-			break;
-		}
 		WindowEvent(WM_SYSCOMMAND) {
 			switch (wParam & 0xFFF0) {
 				//Hide Window Instead Of Closing
@@ -184,7 +177,6 @@ static LRESULT CALLBACK MainProc (HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lP
 				DialogEvent(ID_BUTTON_CAPTURE)
 				DialogEvent(ID_BUTTON_OPEN)
 				DialogEvent(ID_BUTTON_MODULE)
-				DialogEvent(ID_BUTTON_RUNTIME)
 				DialogEvent(ID_BUTTON_STOP)
 				DialogEvent(ID_BUTTON_RESUME)
 				DialogEvent(ID_BUTTON_HOTKEY)
@@ -211,8 +203,6 @@ static LRESULT CALLBACK MainProc (HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lP
 								executionFunc = Process_OpenDirectory; break;
 							case ID_BUTTON_MODULE:
 								executionFunc = Process_EnumModule; break;
-							case ID_BUTTON_RUNTIME:
-								executionFunc = Process_RuntimeChecker; break;
 							case ID_BUTTON_HOTKEY:
 								executionFunc = Process_ChangeHotkey; absolute = true; break;
 							case ID_BUTTON_FILTER:
@@ -331,18 +321,9 @@ static LRESULT CALLBACK MainProc (HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lP
 			// CreateWindowEx sends WM_CREATE before it returns, so the global is not
 			// assigned yet on the first call. Shell_NotifyIcon requires this valid HWND.
 			m_main = hwnd;
-			LSTATUS result;
-			HKEY hkey;
 
 			Menu_MakeMenu();
 			Main_StartTrayIconRegistration(hwnd);
-
-			//Get Registry (INIT)
-			result = RegOpenKeyEx(HKEY_CURRENT_USER, L"SOFTWARE\\Classes\\exefile\\shell\\WindowPropertyRTChecker", 0, KEY_ALL_ACCESS, &hkey);
-			Menu_SetMenuState(TN_MENU_RT, result == ERROR_SUCCESS);
-			if (result == ERROR_SUCCESS) {
-				RegCloseKey(hkey);
-			}
 
 			//Init Task Scheduler COM And Get Task State
 			if (!Menu_TaskSchedulerInit()) {
@@ -362,37 +343,80 @@ int WINAPI wWinMain (_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance,
 	HWND hwndFind;
 	LPWSTR* cmdArgs;
 	int cmdArgc;
-	COPYDATASTRUCT cds = {};
 
 	//Command Line Processing
 	cmdArgs = CommandLineToArgvW(pCmdLine, &cmdArgc);
+	if (cmdArgs && cmdArgc > 0 && wcscmp(cmdArgs[0], L"--relay-details") == 0) {
+		if (cmdArgc != 2) {
+			LocalFree(cmdArgs);
+			return ERROR_INVALID_PARAMETER;
+		}
+		const HRESULT apartment = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+		if (SUCCEEDED(apartment)) {
+			NotificationRelay_ShowDetails(nullptr, cmdArgs[1]);
+			CoUninitialize();
+		}
+		LocalFree(cmdArgs);
+		return 0;
+	}
+
+	HANDLE token = nullptr;
+	TOKEN_ELEVATION elevation{};
+	DWORD elevationSize = 0;
+	if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token)) {
+		const DWORD error = GetLastError();
+		LocalFree(cmdArgs);
+		return static_cast<int>(error);
+	}
+	const BOOL queried = GetTokenInformation(token, TokenElevation, &elevation,
+		sizeof(elevation), &elevationSize);
+	const DWORD tokenError = queried ? ERROR_SUCCESS : GetLastError();
+	CloseHandle(token);
+	if (!queried) {
+		LocalFree(cmdArgs);
+		return static_cast<int>(tokenError);
+	}
+	if (!elevation.TokenIsElevated) {
+		std::vector<wchar_t> executable(32768);
+		const DWORD length = GetModuleFileNameW(nullptr, executable.data(),
+			static_cast<DWORD>(executable.size()));
+		if (!length || length >= executable.size()) {
+			const DWORD error = length ? ERROR_INSUFFICIENT_BUFFER : GetLastError();
+			LocalFree(cmdArgs);
+			return static_cast<int>(error);
+		}
+		SHELLEXECUTEINFOW execution{sizeof(execution)};
+		execution.lpVerb = L"runas";
+		execution.lpFile = executable.data();
+		execution.lpParameters = pCmdLine;
+		execution.nShow = nCmdShow;
+		const BOOL launched = ShellExecuteExW(&execution);
+		const DWORD error = launched ? ERROR_SUCCESS : GetLastError();
+		LocalFree(cmdArgs);
+		if (!launched && error != ERROR_CANCELLED) {
+			MessageBoxW(nullptr, L"Could not restart WindowProperty with administrator privileges.",
+				L"WindowProperty", MB_OK | MB_ICONERROR);
+		}
+		return static_cast<int>(error);
+	}
 	if (cmdArgs != nullptr) {
 		for (int i = 0; i < cmdArgc; i++) {
 			if (wcscmp(cmdArgs[i], L"-hide") == 0) { wndHide = true; }
-			if (wcscmp(cmdArgs[i], L"-rtcheck") == 0) {
-				i++;
-				if (i < cmdArgc) {
-					cds.dwData = 1;
-					cds.cbData = (DWORD)(wcslen(cmdArgs[i]) * sizeof(wchar_t));
-					cds.lpData = (LPVOID)cmdArgs[i];
-				}
-			}
 		}
 	}
 	
 	//Duplicate Prevent
 	hwndFind = FindWindow(WINDOW_MAIN_NAME, nullptr);
 	if (hwndFind != nullptr) {
-		SendMessage(hwndFind, WM_COPYDATA, 0, (LPARAM)&cds);
 		ShowWindow(hwndFind, SW_RESTORE);
 		SetForegroundWindow(hwndFind);
 		return 0;
 	}
 	
 	//Open Registry
+	RegDeleteTreeW(HKEY_CURRENT_USER, L"SOFTWARE\\Classes\\exefile\\shell\\WindowPropertyRTChecker");
 	RegCreateKeyEx(HKEY_CURRENT_USER, L"SOFTWARE\\Duality\\WindowProperty", 0, nullptr, 0, KEY_ALL_ACCESS, nullptr, &m_regkey, nullptr);
 	RegCreateKeyEx(m_regkey, L"Settings", 0, nullptr, 0, KEY_ALL_ACCESS, nullptr, &m_regset, nullptr);
-	RegCreateKeyEx(m_regkey, L"Records", 0, nullptr, 0, KEY_ALL_ACCESS, nullptr, &m_regrec, nullptr);
 	
 	Main_VersionCheck(2);
 	
@@ -409,13 +433,6 @@ int WINAPI wWinMain (_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance,
 	//Control Init
 	Control_InitDLL();
 	
-	//Thread Init
-	Thread_Init();
-	
-	//Runtime Checker Start
-	if (cds.dwData == 1) {
-		Thread_CreateThreadProcess((LPCWSTR)cds.lpData);
-	}
 	
 	//Create Window Class (Main)
 	wc.cbSize = sizeof(wc);
@@ -482,9 +499,6 @@ int WINAPI wWinMain (_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance,
 	//Create Button (MODULE)
 	CreateButtonMacro(m_main, MODULE, false, 475, 185, 100, 30);
 	
-	//Create Button (MODULE)
-	CreateButtonMacro(m_main, RUNTIME, false, 585, 185, 100, 30);
-	
 	//Create Button (STOP)
 	CreateButtonMacro(m_main, STOP, false, 475, 220, 100, 30);
 	
@@ -544,10 +558,8 @@ int WINAPI wWinMain (_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance,
 	DeleteObject(m_font);
 	RegCloseKey(m_regkey);
 	RegCloseKey(m_regset);
-	RegCloseKey(m_regrec);
 	Menu_RemoveNotifyIcon();
 	CoUninitialize();
-	Thread_Close();
 	FreeLibrary(c_comctlModule);
 
 	return 0;

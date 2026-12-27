@@ -43,6 +43,117 @@
 #pragma comment(lib, "runtimeobject.lib")
 
 namespace {
+	winrt::hstring CleanRelayText (winrt::hstring const& input) {
+		std::wstring text(input);
+		std::erase_if(text, [](wchar_t c) { return c == L'\u2068' || c == L'\u2069'; });
+		return winrt::hstring(text);
+	}
+
+	struct RelayDetails {
+		std::wstring appName;
+		std::wstring text;
+		HWND viewport = nullptr;
+		int textHeight = 0;
+		int viewHeight = 0;
+		int scrollPosition = 0;
+	};
+
+	INT_PTR CALLBACK RelayDetailsProc (HWND dialog, UINT message, WPARAM wParam, LPARAM lParam) {
+		auto* details = reinterpret_cast<RelayDetails*>(GetWindowLongPtrW(dialog, DWLP_USER));
+		if (message == WM_INITDIALOG) {
+			details = reinterpret_cast<RelayDetails*>(lParam);
+			SetWindowLongPtrW(dialog, DWLP_USER, lParam);
+			SetWindowTextW(dialog, details->appName.c_str());
+			const HWND label = GetDlgItem(dialog, ID_RELAY_DETAILS_TEXT);
+			SetWindowTextW(label, details->text.c_str());
+			const UINT dpi = GetDpiForWindow(dialog);
+			const int gap = MulDiv(12, dpi, 96);
+			const int buttonWidth = MulDiv(76, dpi, 96);
+			const int buttonHeight = MulDiv(26, dpi, 96);
+			MONITORINFO monitor{sizeof(monitor)};
+			if (!GetMonitorInfoW(MonitorFromWindow(dialog, MONITOR_DEFAULTTONEAREST), &monitor)) return TRUE;
+			const RECT& work = monitor.rcWork;
+			RECT outer{}, client{};
+			GetWindowRect(dialog, &outer);
+			GetClientRect(dialog, &client);
+			const int frameWidth = outer.right - outer.left - client.right;
+			const int frameHeight = outer.bottom - outer.top - client.bottom;
+			const int maxWidth = (std::max)(1, static_cast<int>(work.right - work.left) - gap * 4 - frameWidth);
+			const int maxHeight = (std::max)(1, static_cast<int>(work.bottom - work.top) - gap * 4 - frameHeight);
+			HDC dc = GetDC(label);
+			if (!dc) return TRUE;
+			const auto previous = SelectObject(dc, reinterpret_cast<HFONT>(SendMessageW(dialog, WM_GETFONT, 0, 0)));
+			RECT natural{};
+			DrawTextW(dc, details->text.c_str(), static_cast<int>(details->text.size()),
+				&natural, DT_CALCRECT | DT_NOPREFIX | DT_EXPANDTABS);
+			SIZE caption{};
+			GetTextExtentPoint32W(dc, details->appName.c_str(),
+				static_cast<int>(details->appName.size()), &caption);
+			const int preferredWidth = (std::max)(natural.right + gap * 2, caption.cx + buttonWidth);
+			const int width = (std::min)(maxWidth, (std::max)(MulDiv(220, dpi, 96),
+				(std::min)(MulDiv(560, dpi, 96), preferredWidth)));
+			const int textWidth = (std::max)(1, width - gap * 2);
+			RECT measured{0, 0, textWidth, 0};
+			DrawTextW(dc, details->text.c_str(), static_cast<int>(details->text.size()), &measured,
+				DT_CALCRECT | DT_WORDBREAK | DT_NOPREFIX | DT_EXPANDTABS);
+			SelectObject(dc, previous);
+			ReleaseDC(label, dc);
+			details->textHeight = (std::max)(MulDiv(20, dpi, 96), static_cast<int>(measured.bottom) + gap / 2);
+			details->viewHeight = (std::min)(details->textHeight, (std::max)(1, maxHeight - buttonHeight - gap * 3));
+			const int height = details->viewHeight + buttonHeight + gap * 3;
+			details->viewport = CreateWindowExW(0, L"STATIC", L"", WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN,
+				gap, gap, textWidth, details->viewHeight, dialog, nullptr, GetModuleHandleW(nullptr), nullptr);
+			if (details->viewport) {
+				SetParent(label, details->viewport);
+				MoveWindow(label, 0, 0, textWidth, details->textHeight, TRUE);
+			}
+			MoveWindow(GetDlgItem(dialog, IDCANCEL), width - gap - buttonWidth,
+				gap * 2 + details->viewHeight, buttonWidth, buttonHeight, TRUE);
+			SCROLLINFO scroll{sizeof(scroll), SIF_RANGE | SIF_PAGE | SIF_POS};
+			scroll.nMax = details->textHeight - 1;
+			scroll.nPage = details->viewHeight;
+			SetScrollInfo(dialog, SB_VERT, &scroll, TRUE);
+			const int windowWidth = width + frameWidth;
+			const int windowHeight = height + frameHeight;
+			SetWindowPos(dialog, nullptr, work.left + (work.right - work.left - windowWidth) / 2,
+				work.top + (work.bottom - work.top - windowHeight) / 2,
+				windowWidth, windowHeight, SWP_NOZORDER);
+			return TRUE;
+		}
+		if (details && (message == WM_VSCROLL || message == WM_MOUSEWHEEL)) {
+			int position = details->scrollPosition;
+			const int line = MulDiv(24, GetDpiForWindow(dialog), 96);
+			if (message == WM_MOUSEWHEEL) {
+				position -= GET_WHEEL_DELTA_WPARAM(wParam) * line * 3 / WHEEL_DELTA;
+			} else {
+				switch (LOWORD(wParam)) {
+					case SB_LINEUP: position -= line; break;
+					case SB_LINEDOWN: position += line; break;
+					case SB_PAGEUP: position -= details->viewHeight; break;
+					case SB_PAGEDOWN: position += details->viewHeight; break;
+					case SB_TOP: position = 0; break;
+					case SB_BOTTOM: position = details->textHeight; break;
+					case SB_THUMBTRACK: {
+						SCROLLINFO scroll{sizeof(scroll), SIF_TRACKPOS};
+						GetScrollInfo(dialog, SB_VERT, &scroll);
+						position = scroll.nTrackPos;
+						break;
+					}
+				}
+			}
+			details->scrollPosition = std::clamp(position, 0,
+				(std::max)(0, details->textHeight - details->viewHeight));
+			SetScrollPos(dialog, SB_VERT, details->scrollPosition, TRUE);
+			SetWindowPos(GetDlgItem(details->viewport, ID_RELAY_DETAILS_TEXT), nullptr,
+				0, -details->scrollPosition, 0, 0, SWP_NOSIZE | SWP_NOZORDER);
+			return TRUE;
+		}
+		if (message == WM_COMMAND && (LOWORD(wParam) == IDCANCEL || LOWORD(wParam) == IDOK)) {
+			EndDialog(dialog, IDCANCEL);
+			return TRUE;
+		}
+		return FALSE;
+	}
 	constexpr wchar_t filterKey[] = L"Software\\Duality\\WindowProperty";
 	constexpr wchar_t filterValue[] = L"RelayExcludedPackages";
 	std::wstring excludedPackages;
@@ -176,7 +287,7 @@ namespace {
 		{0xb3, 0x1c, 0x43, 0x93, 0x1e, 0xda, 0x8b, 0x52}};
 	winrt::Windows::UI::Notifications::ToastNotifier relayNotifier{nullptr};
 	std::set<Digest> shownProgressToasts;
-	std::map<Digest, winrt::hstring> toastUrls;
+	std::map<Digest, winrt::hstring> toastLaunchUris;
 
 	void RegisterRelayToast () {
 		wchar_t executable[32768]{};
@@ -190,6 +301,16 @@ namespace {
 		winrt::check_hresult(link->SetPath(executable));
 		const auto directory = std::filesystem::path(executable).parent_path();
 		winrt::check_hresult(link->SetWorkingDirectory(directory.c_str()));
+		constexpr wchar_t protocolKey[] = L"Software\\Classes\\windowproperty-relay";
+		const wchar_t protocolName[] = L"URL:WindowProperty relay";
+		winrt::check_win32(RegSetKeyValueW(HKEY_CURRENT_USER, protocolKey, nullptr,
+			REG_SZ, protocolName, sizeof(protocolName)));
+		winrt::check_win32(RegSetKeyValueW(HKEY_CURRENT_USER, protocolKey, L"URL Protocol",
+			REG_SZ, L"", sizeof(wchar_t)));
+		const auto command = std::wstring(L"\"") + executable + L"\" --relay-details \"%1\"";
+		winrt::check_win32(RegSetKeyValueW(HKEY_CURRENT_USER,
+			L"Software\\Classes\\windowproperty-relay\\shell\\open\\command", nullptr,
+			REG_SZ, command.c_str(), static_cast<DWORD>((command.size() + 1) * sizeof(wchar_t))));
 
 		auto properties = link.as<IPropertyStore>();
 		PROPVARIANT property{};
@@ -211,22 +332,18 @@ namespace {
 		relayNotifier = winrt::Windows::UI::Notifications::ToastNotificationManager::CreateToastNotifier(toastAppId);
 	}
 
-	void ShowRelayToast (winrt::hstring const& app, winrt::hstring const& title,
-		winrt::hstring const& body, winrt::hstring const& notificationKey,
-		winrt::hstring const& url) {
+	void ShowRelayToast (winrt::hstring const& app, winrt::hstring const& appName, winrt::hstring const& title,
+		winrt::hstring const& body, winrt::hstring const& notificationKey) {
 		using namespace winrt::Windows::UI::Notifications;
-		winrt::hstring launch = L"ms-settings:notifications";
-		if (!url.empty()) {
-			try {
-				winrt::Windows::Foundation::Uri uri(url);
-				if ((uri.SchemeName() == L"https" || uri.SchemeName() == L"http") && !uri.Host().empty()) {
-					launch = uri.AbsoluteUri();
-				}
-			} catch (const winrt::hresult_error&) {
-			}
-		}
+		winrt::Windows::Data::Json::JsonObject details;
+		details.Insert(L"app", winrt::Windows::Data::Json::JsonValue::CreateStringValue(app));
+		details.Insert(L"appName", winrt::Windows::Data::Json::JsonValue::CreateStringValue(appName));
+		details.Insert(L"title", winrt::Windows::Data::Json::JsonValue::CreateStringValue(title));
+		details.Insert(L"body", winrt::Windows::Data::Json::JsonValue::CreateStringValue(body));
+		const auto launch = winrt::hstring(std::wstring(L"windowproperty-relay:") +
+			winrt::Windows::Foundation::Uri::EscapeComponent(details.Stringify()).c_str());
 		RELAY_DEBUG("[Relay] Launch URI: %s\n", winrt::to_string(launch).c_str());
-		const auto& heading = title.empty() ? app : title;
+		const auto& heading = title.empty() ? appName : title;
 		constexpr wchar_t group[] = L"RelayProgress";
 		Digest hash{};
 		wchar_t tag[65]{};
@@ -245,7 +362,7 @@ namespace {
 			update.Values().Insert(L"relayTitle", heading);
 			update.Values().Insert(L"relayBody", body);
 			if (shownProgressToasts.contains(hash)) {
-				if (toastUrls[hash] == launch) {
+				if (toastLaunchUris[hash] == launch) {
 					const auto result = relayNotifier.Update(update, tag, group);
 					RELAY_DEBUG("[Relay] Update tag=%s group=RelayProgress result=%d\n",
 						winrt::to_string(tag).c_str(), static_cast<int>(result));
@@ -256,12 +373,12 @@ namespace {
 		}
 
 		winrt::Windows::Data::Xml::Dom::XmlDocument xml;
-		xml.LoadXml(LR"(<toast activationType="protocol" launch="ms-settings:notifications"><visual><binding template="ToastGeneric"><text/><text/><text/></binding></visual></toast>)");
+		xml.LoadXml(LR"(<toast activationType="protocol"><visual><binding template="ToastGeneric"><text/><text/><text/></binding></visual></toast>)");
 		xml.DocumentElement().SetAttribute(L"launch", launch);
 		const auto nodes = xml.GetElementsByTagName(L"text");
 		nodes.Item(0).AppendChild(xml.CreateTextNode(update ? winrt::hstring(L"{relayTitle}") : heading));
 		nodes.Item(1).AppendChild(xml.CreateTextNode(update ? winrt::hstring(L"{relayBody}") : body));
-		nodes.Item(2).AppendChild(xml.CreateTextNode(app));
+		nodes.Item(2).AppendChild(xml.CreateTextNode(appName));
 		ToastNotification toast(xml);
 		toast.SuppressPopup(restoreSilently);
 		if (update) {
@@ -275,7 +392,7 @@ namespace {
 			winrt::to_string(xml.GetXml()).c_str());
 		if (update) {
 			shownProgressToasts.insert(hash);
-			toastUrls[hash] = launch;
+			toastLaunchUris[hash] = launch;
 		}
 	}
 
@@ -344,14 +461,15 @@ namespace {
 				return;
 			}
 			const auto app = data.GetNamedString(L"app");
-			const auto title = data.GetNamedString(L"title");
-			const auto body = data.GetNamedString(L"body");
+			auto appName = CleanRelayText(data.GetNamedString(L"appName", app));
+			if (appName.empty()) appName = app;
+			RELAY_DEBUG("[Relay] App name: %s\n", winrt::to_string(appName).c_str());
+			const auto title = CleanRelayText(data.GetNamedString(L"title"));
+			const auto body = CleanRelayText(data.GetNamedString(L"body"));
 			const auto notificationKey = data.GetNamedString(L"notificationKey", L"");
-			const auto url = data.GetNamedString(L"url", L"");
-			RELAY_DEBUG("[Relay] Received app=%s\ntitle=%s\nbody=%s\nnotificationKey=%s\nurl=%s\n",
+			RELAY_DEBUG("[Relay] Received app=%s\ntitle=%s\nbody=%s\nnotificationKey=%s\n",
 				winrt::to_string(app).c_str(), winrt::to_string(title).c_str(),
-				winrt::to_string(body).c_str(), winrt::to_string(notificationKey).c_str(),
-				winrt::to_string(url).c_str());
+				winrt::to_string(body).c_str(), winrt::to_string(notificationKey).c_str());
 
 			seen.emplace(digest, timestamp);
 			std::wistringstream packages(excludedPackages);
@@ -361,13 +479,39 @@ namespace {
 					return;
 				}
 			}
-			ShowRelayToast(app, title, body, notificationKey, url);
+			ShowRelayToast(app, appName, title, body, notificationKey);
 		} catch (const winrt::hresult_error& error) {
 			(void)error;
 			RELAY_DEBUG("[Relay] Error HRESULT=0x%08lX message=%s\n",
 				static_cast<unsigned long>(error.code().value), winrt::to_string(error.message()).c_str());
 			// Invalid notification data or Windows toast delivery failure.
 		}
+	}
+}
+
+void NotificationRelay_ShowDetails (HWND hwnd, const wchar_t* uri) {
+	try {
+		constexpr std::wstring_view prefix = L"windowproperty-relay:";
+		const std::wstring_view input(uri);
+		if (!input.starts_with(prefix) || input.size() > 65535) return;
+		auto data = winrt::Windows::Data::Json::JsonObject::Parse(
+			winrt::Windows::Foundation::Uri::UnescapeComponent(input.substr(prefix.size())));
+		RelayDetails details;
+		const auto package = CleanRelayText(data.GetNamedString(L"app", L""));
+		auto appName = CleanRelayText(data.GetNamedString(L"appName", package));
+		if (appName.empty()) appName = package;
+		details.appName = std::wstring(appName);
+		const auto title = CleanRelayText(data.GetNamedString(L"title", L""));
+		const auto body = CleanRelayText(data.GetNamedString(L"body", L""));
+		const std::wstring content = std::wstring(title) + L"\n\n" + body.c_str();
+		for (size_t i = 0; i < content.size(); ++i) {
+			if (content[i] == L'\n' && (i == 0 || content[i - 1] != L'\r')) details.text += L'\r';
+			details.text += content[i];
+		}
+		DialogBoxParamW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(ID_DLG_RELAY_DETAILS),
+			hwnd, RelayDetailsProc, reinterpret_cast<LPARAM>(&details));
+	} catch (const winrt::hresult_error&) {
+		MessageBoxW(hwnd, L"Could not read notification details.", L"WindowProperty", MB_ICONERROR);
 	}
 }
 
@@ -520,5 +664,5 @@ void NotificationRelay_Stop () {
 	SecureZeroMemory(relayKey.data(), relayKey.size());
 	seen.clear();
 	shownProgressToasts.clear();
-	toastUrls.clear();
+	toastLaunchUris.clear();
 }

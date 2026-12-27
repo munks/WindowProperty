@@ -105,7 +105,7 @@ void DlgFunction_SetFilter (HWND hwnd) {
 	RegSetValueEx(m_regset, L"FilterExcludeExStyle", 0, REG_DWORD, (BYTE*)&u_filter[1][1], sizeof(DWORD));
 }
 
-void DlgFunction_PropInit (HWND hwnd, LONG_PTR style[], LONG_PTR exstyle[], bool exclude, LPCWSTR add, bool runtime) {
+void DlgFunction_PropInit (HWND hwnd, LONG_PTR style[], LONG_PTR exstyle[], bool exclude, LPCWSTR add) {
 	HWND tmphwnd;
 	LONG_PTR prop;
 	
@@ -115,7 +115,6 @@ void DlgFunction_PropInit (HWND hwnd, LONG_PTR style[], LONG_PTR exstyle[], bool
 	SetWindowText(GetDlgItem(hwnd, ID_STATIC_EXSTYLE), DLG_PROP_LINK_EXSTYLE);
 	
 	add ? SetWindowText(GetDlgItem(hwnd, ID_BUTTON_PROP_ADD), add) : ShowWindow(GetDlgItem(hwnd, ID_BUTTON_PROP_ADD), SW_HIDE);
-	runtime ? SetWindowText(GetDlgItem(hwnd, ID_STATIC_TIME), DLG_PROP_TIME) : ShowWindow(GetDlgItem(hwnd, ID_STATIC_TIME), SW_HIDE);
 	
 	SetWindowText(GetDlgItem(hwnd, ID_BUTTON_PROP_CONFIRM), DLG_PROP_CONFIRM);
 	SetWindowText(GetDlgItem(hwnd, ID_BUTTON_PROP_CANCEL), DLG_PROP_CANCEL);
@@ -194,30 +193,6 @@ void DlgFunction_PropButtonState (HWND hwnd, int id, HWND ctrl) {
 	Button_SetCheck(GetDlgItem(hwnd, ID_BUTTON_STL_OLW), DlgFunction_CheckButtonState(hwnd, PROP_BUTTON, 16, 17, 18, 19, 34, -1));
 	Button_SetCheck(GetDlgItem(hwnd, ID_BUTTON_EXSTL_PW), DlgFunction_CheckButtonState(hwnd, PROP_BUTTON_EX, 3, 7, 8, -1));
 	Button_SetCheck(GetDlgItem(hwnd, ID_BUTTON_EXSTL_OLW), DlgFunction_CheckButtonState(hwnd, PROP_BUTTON_EX, 8, 9, -1));
-}
-
-DWORD WINAPI DlgFunction_SystemTimeLoop (LPVOID param) {
-	FILETIME ftCurrent;
-	FILETIME ftOrigin;
-	HWND check;
-	HWND display;
-	SYSTEMTIME calctime;
-	wchar_t timetext[260];
-	
-	ftOrigin = ((TDATA*)param)->ft;
-	check = ((TDATA*)param)->hwnd;
-	display = ((TDATA*)param)->timer;
-	
-	while (check) {
-		GetSystemTimeAsFileTime(&ftCurrent);
-		Util_DateOperate(&ftCurrent, &ftOrigin);
-		Util_FileTimeToTime(&ftCurrent, &calctime);
-		swprintf_s(timetext, ARRAYSIZE(timetext), DLG_PROP_TIME, calctime.wHour, calctime.wMinute, calctime.wSecond, calctime.wMilliseconds);
-		SetWindowText(display, timetext);
-		Sleep(125);
-	}
-	
-	return 0;
 }
 
 bool DlgFunction_HotkeyValidCheck (HWND hwnd, int id1, int id2) {

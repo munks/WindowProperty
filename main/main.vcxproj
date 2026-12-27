@@ -111,7 +111,7 @@
     <Link>
       <SubSystem>Windows</SubSystem>
       <GenerateDebugInformation>false</GenerateDebugInformation>
-      <UACExecutionLevel>RequireAdministrator</UACExecutionLevel>
+      <UACExecutionLevel>AsInvoker</UACExecutionLevel>
     </Link>
     <Manifest>
       <EnableSegmentHeap>true</EnableSegmentHeap>
@@ -136,7 +136,7 @@ if errorlevel 1 exit /b 1</Command>
       <ManifestFile>$(IntDir)$(TargetName)$(TargetExt).app.manifest</ManifestFile>
       <AdditionalManifestDependencies>
       </AdditionalManifestDependencies>
-      <UACExecutionLevel>RequireAdministrator</UACExecutionLevel>
+      <UACExecutionLevel>AsInvoker</UACExecutionLevel>
     </Link>
     <Manifest>
       <EnableSegmentHeap>true</EnableSegmentHeap>
@@ -161,7 +161,7 @@ if errorlevel 1 exit /b 1</Command>
     <Link>
       <SubSystem>Windows</SubSystem>
       <GenerateDebugInformation>false</GenerateDebugInformation>
-      <UACExecutionLevel>RequireAdministrator</UACExecutionLevel>
+      <UACExecutionLevel>AsInvoker</UACExecutionLevel>
     </Link>
     <Manifest>
       <EnableSegmentHeap>true</EnableSegmentHeap>
@@ -192,7 +192,6 @@ if errorlevel 1 exit /b 1</Command>
     <ClInclude Include="include\resource.h" />
     <ClInclude Include="include\TextDefinition.h" />
     <ClInclude Include="include\TextDefinition_koKR.h" />
-    <ClInclude Include="include\thread.hpp" />
     <ClInclude Include="include\util.hpp" />
     <ClInclude Include="include\vk.hpp" />
     <ClInclude Include="include\WindowDefinition.h" />
@@ -209,7 +208,6 @@ if errorlevel 1 exit /b 1</Command>
     <ClCompile Include="main.cpp" />
     <ClCompile Include="menu.cpp" />
     <ClCompile Include="process.cpp" />
-    <ClCompile Include="thread.cpp" />
     <ClCompile Include="util.cpp" />
     <ClCompile Include="vk.cpp" />
   </ItemGroup>

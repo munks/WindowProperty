@@ -4,7 +4,6 @@
 
 wchar_t p_caption[MAX_PATH];
 LONG_PTR p_currentProp[2];
-TDATA p_tdata;
 wchar_t p_exeFile[30];
 DWORD p_dlgType;
 
@@ -62,8 +61,6 @@ static INT_PTR CALLBACK HotkeyProc (HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
 }
 
 static INT_PTR CALLBACK PropProc (HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) {
-	HANDLE handle;
-	FILETIME ft[4] = {0};
 	
 	#ifdef _DEBUG
 	Debug_ConvertWindowMessage(uMsg);
@@ -76,21 +73,12 @@ static INT_PTR CALLBACK PropProc (HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lP
 			//Set Style Button
 			switch (p_dlgType) {
 				case TYPE_DLG_PROP: {
-					DlgFunction_PropInit(hwnd, &p_currentProp[0], &p_currentProp[1], false, nullptr, true);
+					DlgFunction_PropInit(hwnd, &p_currentProp[0], &p_currentProp[1], false, nullptr);
 					
-					handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, Util_GetProcessID(p_tdata.hwnd));
-					if (handle) {
-						GetProcessTimes(handle, &p_tdata.ft, &ft[0], &ft[1], &ft[2]);
-						CloseHandle(handle);
-						p_tdata.timer = GetDlgItem(hwnd, ID_STATIC_TIME);
-						CreateThread(nullptr, 0, DlgFunction_SystemTimeLoop, &p_tdata, 0, nullptr);
-					} else {
-						SetWindowText(GetDlgItem(hwnd, ID_STATIC_TIME), DLG_PROP_TIME_ACC_DENIED);
-					}
 					break;
 				}
 				case TYPE_DLG_FILTER: {
-					DlgFunction_PropInit(hwnd, u_filter[0], u_filter[1], true, DLG_PROP_ADD_FILTER, false);
+					DlgFunction_PropInit(hwnd, u_filter[0], u_filter[1], true, DLG_PROP_ADD_FILTER);
 					break;
 				}
 			}
@@ -308,7 +296,6 @@ static wchar_t* FormatSEError (INT_PTR err) {
 void Process_WindowPropChange (HWND hwnd, HWND, LPCWSTR name) {
 	p_currentProp[0] = GetWindowLongPtr(hwnd, GWL_STYLE);
 	p_currentProp[1] = GetWindowLongPtr(hwnd, GWL_EXSTYLE);
-	p_tdata.hwnd = hwnd;
 	ListView_GetItemText(GetDlgItem(m_main, ID_LIST), c_listViewIndex, 0, p_exeFile, 30);
 	
 	if (!DialogBoxParam(m_hInstance, MAKEINTRESOURCE(ID_DLG_PROP), m_main, PropProc, TYPE_DLG_PROP)) {
@@ -323,10 +310,6 @@ void Process_WindowPropChange (HWND hwnd, HWND, LPCWSTR name) {
 		}
 	}
 	
-	p_tdata.hwnd = nullptr;
-	p_tdata.timer = nullptr;
-	p_tdata.ft.dwHighDateTime = 0;
-	p_tdata.ft.dwLowDateTime = 0;
 }
 
 void Process_WindowCaptionChange (HWND hwnd, HWND, LPCWSTR name) {
@@ -398,7 +381,7 @@ void Process_WindowsDLLHook (HWND hwnd, HWND ctrl, LPCWSTR name) {
 	
 	pid = Util_GetProcessID(hwnd);
 	
-	handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_CREATE_THREAD | PROCESS_VM_OPERATION | PROCESS_VM_WRITE, false, pid);
+	handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
 	if (!handle) {
 		Util_PrintWindowsLastError();
 		return;
@@ -501,10 +484,6 @@ void Process_EnumModule (HWND hwnd, HWND, LPCWSTR name) {
 	}
 	
 	List_ShowWindow(name);
-}
-
-void Process_RuntimeChecker (HWND hwnd, HWND, LPCWSTR name) {
-	Thread_CreateThread(hwnd, name);
 }
 
 void Process_ChangeHotkey (HWND, HWND, LPCWSTR name) {

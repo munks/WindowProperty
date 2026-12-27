@@ -12,6 +12,8 @@
 #define ID_DLG_HOTKEY			6 	//Change Hotkey
 #define ID_DLG_DISCORD            7
 #define ID_DLG_RELAY_FILTER        8
+#define ID_DLG_RELAY_DETAILS       9
+#define ID_RELAY_DETAILS_TEXT      544
 #define ID_RELAY_EXCLUDED          540
 #define ID_RELAY_IP                541
 #define ID_RELAY_KEY               542
@@ -59,7 +61,6 @@
 #define ID_BUTTON_CLIP			109
 #define ID_BUTTON_HOTKEY		110
 #define ID_BUTTON_MODULE		111
-#define ID_BUTTON_RUNTIME		112
 #define ID_BUTTON_STOP			113
 #define ID_BUTTON_RESUME		114
 #define ID_BUTTON_ICON			130	//Menu
@@ -82,7 +83,6 @@
 #define ID_STATIC_EXSTYLE		303
 #define ID_STATIC_HK_MA			304
 #define ID_STATIC_HK_CC			305
-#define ID_STATIC_TIME			306
 
 #define PROP_BUTTON				400
 #define ID_BUTTON_STL_TM		(PROP_BUTTON + 16)
@@ -137,7 +137,6 @@
 #define TN_MENU_MOVE			0
 #define TN_MENU_CLIP			1
 #define TN_MENU_INIT			2
-#define TN_MENU_RT				3
 #define TN_MENU_CLOSE			4
 #define TN_MENU_LOG				5
 #define TN_MENU_DISCORD           6
